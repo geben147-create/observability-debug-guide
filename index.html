@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 기반 개발 심층 디버깅 & 관측성 세팅 가이드</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font-sans: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+
+    /* Dark mode color system */
+    --color-bg-base:           #0e0f11;
+    --color-bg-surface:        #161820;
+    --color-bg-elevated:       #1e2028;
+    --color-bg-overlay:        #262830;
+
+    --color-text-primary:      #e4e6ed;
+    --color-text-secondary:    #9ca3b0;
+    --color-text-muted:        #6b7280;
+
+    /* Semantic backgrounds */
+    --color-background-primary:   #1e2028;
+    --color-background-secondary: #262830;
+    --color-background-info:      rgba(59, 130, 246, 0.12);
+    --color-background-warning:   rgba(245, 158, 11, 0.12);
+    --color-background-success:   rgba(16, 185, 129, 0.12);
+
+    /* Semantic borders */
+    --color-border-primary:   #2e3040;
+    --color-border-secondary: #363848;
+    --color-border-tertiary:  #2a2c38;
+    --color-border-info:      rgba(59, 130, 246, 0.35);
+    --color-border-warning:   rgba(245, 158, 11, 0.35);
+    --color-border-success:   rgba(16, 185, 129, 0.35);
+
+    /* Semantic text */
+    --color-text-info:     #93c5fd;
+    --color-text-warning:  #fcd34d;
+    --color-text-success:  #6ee7b7;
+
+    /* Radii */
+    --border-radius-sm:  4px;
+    --border-radius-md:  8px;
+    --border-radius-lg:  12px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { font-size: 16px; scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-bg-base);
+    color: var(--color-text-primary);
+    min-height: 100vh;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Page layout */
+  .page {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem 4rem;
+  }
+
+  .page-header {
+    margin-bottom: 2.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--color-border-primary);
+  }
+
+  .page-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    letter-spacing: -0.02em;
+    line-height: 1.4;
+    margin-bottom: 6px;
+  }
+
+  .page-subtitle {
+    font-size: 13px;
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+
+  /* ─── Component styles (adapted from original) ─── */
+  .wrap { padding: 0; }
+
+  .section-nav {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 1.25rem;
+  }
+
+  .nav-btn {
+    font-size: 12px;
+    font-family: var(--font-sans);
+    font-weight: 400;
+    padding: 5px 13px;
+    border: 1px solid var(--color-border-secondary);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: all .15s ease;
+    letter-spacing: 0.01em;
+  }
+  .nav-btn:hover {
+    background: var(--color-bg-overlay);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-primary);
+  }
+  .nav-btn.active {
+    background: var(--color-background-info);
+    color: var(--color-text-info);
+    border-color: var(--color-border-info);
+    font-weight: 500;
+  }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  .sec-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 1.1rem;
+  }
+
+  .sec-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .sec-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--color-text-primary);
+    letter-spacing: -0.01em;
+  }
+
+  .sec-desc {
+    font-size: 13.5px;
+    color: var(--color-text-secondary);
+    margin-bottom: 1.25rem;
+    line-height: 1.75;
+    font-weight: 400;
+  }
+
+  .cmd-card {
+    background: var(--color-background-primary);
+    border: 1px solid var(--color-border-tertiary);
+    border-radius: var(--border-radius-lg);
+    padding: 1rem 1.1rem;
+    margin-bottom: 10px;
+  }
+
+  .cmd-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    margin-bottom: 7px;
+  }
+
+  .cmd-purpose {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    margin-bottom: 10px;
+    line-height: 1.65;
+    font-weight: 400;
+  }
+
+  .cmd-box {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    background: var(--color-bg-base);
+    border: 1px solid var(--color-border-primary);
+    border-radius: var(--border-radius-md);
+    padding: 10px 13px;
+  }
+
+  .cmd-text {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: #c9d1e0;
+    flex: 1;
+    line-height: 1.75;
+    white-space: pre;
+    overflow-x: auto;
+    letter-spacing: 0.01em;
+  }
+
+  .copy-btn {
+    flex-shrink: 0;
+    padding: 4px 11px;
+    font-size: 11px;
+    font-family: var(--font-sans);
+    border: 1px solid var(--color-border-secondary);
+    border-radius: var(--border-radius-sm);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: all .15s ease;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .copy-btn:hover {
+    background: var(--color-bg-overlay);
+    color: var(--color-text-primary);
+  }
+  .copy-btn.copied {
+    color: var(--color-text-success);
+    border-color: var(--color-border-success);
+    background: var(--color-background-success);
+  }
+
+  .warn-box {
+    background: var(--color-background-warning);
+    border: 1px solid var(--color-border-warning);
+    border-radius: var(--border-radius-md);
+    padding: 10px 15px;
+    margin-bottom: 1rem;
+  }
+  .warn-text {
+    font-size: 12.5px;
+    color: var(--color-text-warning);
+    line-height: 1.7;
+    font-weight: 400;
+  }
+
+  .info-box {
+    background: var(--color-background-info);
+    border: 1px solid var(--color-border-info);
+    border-radius: var(--border-radius-md);
+    padding: 10px 15px;
+    margin-bottom: 1rem;
+    margin-top: 4px;
+  }
+  .info-text {
+    font-size: 12.5px;
+    color: var(--color-text-info);
+    line-height: 1.7;
+    font-weight: 400;
+  }
+
+  .table-wrap { overflow-x: auto; margin-bottom: 10px; }
+  .flag-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .flag-table th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--color-border-tertiary);
+    letter-spacing: 0.02em;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .flag-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--color-border-tertiary);
+    color: var(--color-text-primary);
+    vertical-align: top;
+    line-height: 1.6;
+  }
+  .flag-table td:first-child {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--color-text-info);
+  }
+  .flag-table tr:last-child td { border-bottom: none; }
+
+  .badge {
+    display: inline-block;
+    font-size: 10px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-weight: 600;
+    margin-left: 7px;
+    vertical-align: middle;
+    letter-spacing: 0.02em;
+  }
+  .badge-warn {
+    background: var(--color-background-warning);
+    color: var(--color-text-warning);
+    border: 1px solid var(--color-border-warning);
+  }
+  .badge-info {
+    background: var(--color-background-info);
+    color: var(--color-text-info);
+    border: 1px solid var(--color-border-info);
+  }
+
+  .step-row {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    margin-bottom: 9px;
+  }
+  .step-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--color-background-info);
+    border: 1px solid var(--color-border-info);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--color-text-info);
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .step-text {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    line-height: 1.7;
+  }
+
+  /* Progress & nav */
+  .progress {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 1.5rem;
+  }
+  .prog-dot {
+    height: 3px;
+    flex: 1;
+    border-radius: 999px;
+    background: var(--color-border-tertiary);
+    transition: background .2s ease;
+  }
+  .prog-dot.done { background: var(--color-text-info); }
+
+  .nav-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 2rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--color-border-primary);
+  }
+  .nav-arrow {
+    padding: 7px 18px;
+    font-size: 13px;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    border: 1px solid var(--color-border-secondary);
+    border-radius: var(--border-radius-md);
+    background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
+    transition: all .15s ease;
+    letter-spacing: 0.01em;
+  }
+  .nav-arrow:hover { background: var(--color-bg-elevated); }
+  .nav-arrow:disabled { opacity: 0.3; cursor: default; }
+
+  #pageInfo {
+    font-size: 12px;
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--color-border-secondary); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-border-primary); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="page-header">
+    <div class="page-title">LLM 기반 개발 — 심층 디버깅 & 관측성 세팅 가이드</div>
+    <div class="page-subtitle">단계별 실행 명령어 모음 · 9개 섹션</div>
+  </header>
+
+  <div class="wrap">
+    <div class="section-nav" id="navBar"></div>
+    <div class="progress" id="progBar"></div>
+
+    <div class="section active" id="sec0">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(59,130,246,0.15);color:#93c5fd">1</div>
+        <div class="sec-title">OS 커널 권한 해제 <span class="badge badge-warn">선행 필수</span></div>
+      </div>
+      <div class="warn-box"><div class="warn-text">아래 세팅은 재부팅 시 초기화되는 휘발성 설정입니다. 반드시 외부망과 격리된 로컬/샌드박스 환경에서만 적용하세요.</div></div>
+      <div class="sec-desc">rr, perf 등 프로파일링 도구가 CPU 성능 카운터와 커널 내부에 접근할 수 있도록 3가지 커널 제약을 해제합니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">① 하드웨어 성능 카운터 접근 허용</div>
+        <div class="cmd-purpose">rr 디버거, perf가 CPU 내부 레지스터(명령어 사이클, 분기 예측)를 읽을 수 있게 허용합니다.</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo sh -c 'echo 1 > /proc/sys/kernel/perf_event_paranoid'</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">② 커널 포인터 노출 허용</div>
+        <div class="cmd-purpose">Flame Graph 생성 시 커널 메모리 주소를 사람이 읽을 수 있는 함수명(symbol)으로 해석하기 위해 필요합니다.</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo sh -c 'echo 0 > /proc/sys/kernel/kptr_restrict'</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">③ ptrace 스코프 비활성화</div>
+        <div class="cmd-purpose">strace, gdb가 이미 실행 중인 데몬 프로세스에 동적으로 attach하여 메모리를 검사할 수 있게 합니다.</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo sh -c 'echo 0 > /proc/sys/kernel/yama/ptrace_scope'</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">영구 적용 (선택)</div>
+        <div class="cmd-purpose">재부팅 후에도 유지하려면 /etc/sysctl.conf 에 아래 값을 추가합니다.</div>
+        <div class="cmd-box">
+          <div class="cmd-text">kernel.perf_event_paranoid=1
+kernel.kptr_restrict=0
+kernel.yama.ptrace_scope=0</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="sec1">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(16,185,129,0.15);color:#6ee7b7">2</div>
+        <div class="sec-title">컴파일러 디버깅 플래그 설정</div>
+      </div>
+      <div class="sec-desc">C/C++/Rust 등 컴파일 언어 코드를 디버깅에 최적화된 형태로 빌드합니다. 이 플래그 없이는 어떤 도구도 정확한 위치를 가리키지 못합니다.</div>
+
+      <div class="cmd-card">
+        <div class="table-wrap">
+          <table class="flag-table">
+            <thead><tr><th>플래그</th><th>목적</th></tr></thead>
+            <tbody>
+              <tr><td>-g</td><td>소스 라인 번호 + 변수 메타데이터를 바이너리에 포함. 없으면 디버거가 16진수 주소만 표시</td></tr>
+              <tr><td>-O1</td><td>최소 최적화 적용. -O0은 타이밍 버그 재현 불가, -O2 이상은 실행순서 뒤섞어 트레이스 불가</td></tr>
+              <tr><td>-fno-omit-frame-pointer</td><td>함수 호출 스택 완전 재구성 보장. 없으면 perf/디버거가 콜 스택 중간을 누락</td></tr>
+              <tr><td>-fsanitize=address</td><td>ASan 활성화 (메모리 오염 감시). 별도 섹션에서 상세 설명</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">gcc 예시 (ASan 포함)</div>
+        <div class="cmd-box">
+          <div class="cmd-text">gcc -fsanitize=address -g -fno-omit-frame-pointer -O1 myapp.c -o myapp</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">clang 예시 (ASan 포함)</div>
+        <div class="cmd-box">
+          <div class="cmd-text">clang -fsanitize=address -g -fno-omit-frame-pointer -O1 myapp.c -o myapp</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="sec2">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(59,130,246,0.15);color:#93c5fd">3</div>
+        <div class="sec-title">strace — 시스템 콜 도청</div>
+      </div>
+      <div class="sec-desc">앱과 OS 커널이 주고받는 모든 신호를 도청합니다. 에러 로그 없이 조용히 죽는 프로세스 분석에 최강입니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">설치</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo apt update && sudo apt install -y strace</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">실행 중인 프로세스에 동적 attach</div>
+        <div class="cmd-purpose">멈춰있거나 무한루프 중인 데몬의 PID에 연결 — futex 락 대기 등 즉시 확인</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo strace -p &lt;PID&gt;</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">다중 스레드/자식 프로세스 전체 추적</div>
+        <div class="cmd-purpose">-f 없으면 워커 스레드의 치명적 에러를 100% 놓칩니다. 항상 포함 필수.</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo strace -f -p &lt;PID&gt;</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">파일/네트워크 콜만 핀셋 필터링</div>
+        <div class="cmd-purpose">설정 파일 못찾는 ENOENT, 연결 거부 ECONNREFUSED 색출에 최적</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo strace -e trace=open,read,network -p &lt;PID&gt;</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">시스템 콜별 성능 통계 요약</div>
+        <div class="cmd-purpose">어떤 콜이 몇 번 호출됐고 누적 시간이 얼마인지 히스토그램으로 출력</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo strace -c -p &lt;PID&gt;</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">각 콜별 지연 시간 (마이크로초)</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo strace -T -p &lt;PID&gt;</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="info-box"><div class="info-text">결과에서 -1 EACCES, -1 ENOENT 등 반환값 실패 라인을 복사해서 AI 에이전트에 주입하세요.</div></div>
+    </div>
+
+    <div class="section" id="sec3">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(16,185,129,0.15);color:#6ee7b7">4</div>
+        <div class="sec-title">journalctl + lsof + ss — 시스템 로그 & 자원</div>
+      </div>
+      <div class="sec-desc">커널 OOM 킬러, 파일 디스크립터 누수, 소켓 병목을 교차 검증합니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">OOM 킬러 로그 확인 (메모리 부족 강제 종료)</div>
+        <div class="cmd-purpose">앱 자체가 유언을 못남기고 죽었을 때 커널 로그에서 증거 추출</div>
+        <div class="cmd-box">
+          <div class="cmd-text">journalctl -k | grep -i -E 'oom|out of memory|killed'</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">특정 PID의 열린 파일/소켓 목록</div>
+        <div class="cmd-purpose">"Too many open files" 에러 시 좀비 파일 핸들 색출</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo lsof -p &lt;PID&gt;</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">TCP 연결 상태 및 포트 점유 확인</div>
+        <div class="cmd-purpose">로드밸런서 뒤 병목 포트 식별, 큐 길이 확인</div>
+        <div class="cmd-box">
+          <div class="cmd-text">ss -tanp</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="sec4">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(239,68,68,0.15);color:#fca5a5">5</div>
+        <div class="sec-title">rr — 시간 역행 디버거 <span class="badge badge-info">하이젠버그 킬러</span></div>
+      </div>
+      <div class="sec-desc">Race condition 같은 타이밍 버그를 관측행위 자체가 버그를 숨기지 않고 완벽 재현 후 역방향 실행으로 근원 추적합니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">설치</div>
+        <div class="cmd-box">
+          <div class="cmd-text">cd /tmp
+wget https://github.com/rr-debugger/rr/releases/download/5.9.0/rr-5.9.0-Linux-$(uname -m).deb
+sudo dpkg -i rr-5.9.0-Linux-$(uname -m).deb</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">① Record — 실행 녹화 (카오스 모드 포함)</div>
+        <div class="cmd-purpose">--chaos: 스레드 스케줄링을 무작위 교란하여 숨은 동시성 버그를 강제 발현</div>
+        <div class="cmd-box">
+          <div class="cmd-text">rr record ./my_crashing_app --chaos</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">② Replay — 녹화 기반 디버깅 시작</div>
+        <div class="cmd-box">
+          <div class="cmd-text">rr replay</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">③ 크래시 시점까지 고속 진행</div>
+        <div class="cmd-box">
+          <div class="cmd-text">(gdb) c</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">④ 하드웨어 감시점 설치 (메모리 주소 감시)</div>
+        <div class="cmd-purpose">CPU 디버그 레지스터를 직접 활용 — 성능저하 없이 메모리 변조 순간 포착</div>
+        <div class="cmd-box">
+          <div class="cmd-text">(gdb) watch -l p</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">⑤ 시간 역행 실행 (리버스 컨티뉴)</div>
+        <div class="cmd-purpose">메모리가 오염된 바로 그 과거 순간에 정확히 멈춥니다</div>
+        <div class="cmd-box">
+          <div class="cmd-text">(gdb) rc</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">⑥ 콜 스택 추출 (AI 주입용)</div>
+        <div class="cmd-box">
+          <div class="cmd-text">(gdb) bt</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="sec5">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(245,158,11,0.15);color:#fcd34d">6</div>
+        <div class="sec-title">ASan + Valgrind — 메모리 결함 탐지</div>
+      </div>
+      <div class="sec-desc">버퍼 오버플로우, Use-After-Free, 메모리 누수를 자동으로 잡아냅니다. ASan은 상시 사용, Valgrind는 심층 일회성 분석에 사용합니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">ASan — 컴파일 및 실행</div>
+        <div class="cmd-purpose">성능저하 2배 수준 → 자동화 테스트 파이프라인에 상시 켜두기 적합</div>
+        <div class="cmd-box">
+          <div class="cmd-text">gcc -fsanitize=address -g -fno-omit-frame-pointer -O1 myapp.c -o myapp
+./myapp</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">Valgrind 설치</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo apt install -y valgrind</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">Valgrind — 심층 메모리 에뮬레이션</div>
+        <div class="cmd-purpose">--track-origins=yes : 초기화 안된 쓰레기값의 기원까지 역추적. 성능저하 20~30배 → 일회성 분석 전용</div>
+        <div class="cmd-box">
+          <div class="cmd-text">valgrind --tool=memcheck --leak-check=full \
+  --show-leak-kinds=all --track-origins=yes ./myapp</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="info-box"><div class="info-text">ASan 리포트 전체(빨간 글씨 블록)를 복사해서 에이전트에 "이 트레이스 분석하여 경계값 검사 추가하라"고 주입하세요.</div></div>
+    </div>
+
+    <div class="section" id="sec6">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(139,92,246,0.15);color:#c4b5fd">7</div>
+        <div class="sec-title">mitmproxy — HTTPS 트래픽 도청</div>
+      </div>
+      <div class="sec-desc">HTTPS로 암호화된 API 통신을 복호화하여 페이로드 불일치, 인증 토큰 누락 등을 실시간 관측합니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">설치 및 실행 (Web UI 포함)</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo apt update && sudo apt install -y mitmproxy
+mitmweb --listen-port 8080</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">CA 인증서 시스템에 등록</div>
+        <div class="cmd-purpose">클라이언트 프록시를 127.0.0.1:8080 으로 설정 후 http://mitm.it 접속하여 인증서 다운로드 먼저 진행</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo mkdir /usr/share/ca-certificates/self-signed
+sudo cp ~/.mitmproxy/mitmproxy-ca-cert.pem \
+  /usr/share/ca-certificates/self-signed/mitmproxy-ca-cert.crt
+sudo dpkg-reconfigure ca-certificates</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">응답 강제 조작 스크립트 (intercept.py)</div>
+        <div class="cmd-purpose">백엔드 코드 수정 없이 프록시 단에서 500 에러 주입 → 프론트엔드 에러 핸들링 테스트</div>
+        <div class="cmd-box">
+          <div class="cmd-text">from mitmproxy import http
+
+def response(flow: http.HTTPFlow):
+    if "api/v1/checkout" in flow.request.pretty_url:
+        flow.response.status_code = 500
+        flow.response.content = b'{"error": "Simulated Timeout"}'
+        flow.response.headers["content-type"] = "application/json"</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">스크립트 적용하여 프록시 실행</div>
+        <div class="cmd-box">
+          <div class="cmd-text">mitmproxy -s intercept.py</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">PID별 네트워크 대역폭 실시간 모니터링</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo nethogs -d 1 eth0</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="sec7">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(16,185,129,0.15);color:#6ee7b7">8</div>
+        <div class="sec-title">eBPF / bcc-tools — 무중단 커널 관측</div>
+      </div>
+      <div class="sec-desc">strace의 ptrace 방식과 달리 프로세스를 멈추지 않아 프로덕션에도 안전하게 적용 가능합니다. 커널 내부 샌드박스에서 실행됩니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">설치</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo apt update
+sudo apt install -y bpfcc-tools linux-headers-$(uname -r)</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">execsnoop — 전역 프로세스 생성 감시</div>
+        <div class="cmd-purpose">무한 재시작 루프 폭주 상태 실시간 적발</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo execsnoop-bpfcc</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">opensnoop — 파일 open() 호출 감시</div>
+        <div class="cmd-purpose">존재하지 않는 설정파일 수만 번 탐색하는 디스크 I/O 스트레싱 즉시 식별</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo opensnoop-bpfcc</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">biolatency — 디스크 I/O 지연 히스토그램</div>
+        <div class="cmd-purpose">앱 지연이 DB 로직 탓인지 하드웨어 스토리지 탓인지 격리 증명</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo biolatency-bpfcc</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">tcplife — TCP 세션 수명 추적</div>
+        <div class="cmd-purpose">커넥션 풀이 소켓을 닫지 않고 방치하는지 감시</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo tcplife-bpfcc</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="sec8">
+      <div class="sec-header">
+        <div class="sec-num" style="background:rgba(239,68,68,0.15);color:#fca5a5">9</div>
+        <div class="sec-title">Flame Graph — CPU 병목 열화상 시각화</div>
+      </div>
+      <div class="sec-desc">어느 함수가 CPU의 몇 %를 점유하는지 불꽃 모양 인터랙티브 다이어그램으로 확인합니다.</div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">hyperfine — 통계적 벤치마킹 (전후 비교)</div>
+        <div class="cmd-purpose">리팩토링 전/후 실행 속도를 평균 + 표준편차로 수학적 입증</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo apt install -y hyperfine
+hyperfine --warmup 3 --runs 10 'python old_script.py' 'python new_script.py'</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">① FlameGraph 도구 클론</div>
+        <div class="cmd-box">
+          <div class="cmd-text">git clone https://github.com/brendangregg/FlameGraph.git
+cd FlameGraph</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">② perf로 60초간 콜스택 샘플링 (99Hz)</div>
+        <div class="cmd-purpose">99 홀수 설정: OS 타이머와 주기 동기화를 방지하여 통계 편향 제거</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo perf record -F 99 -a -g -p &lt;PID&gt; -- sleep 60</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="cmd-card">
+        <div class="cmd-label">③ SVG Flame Graph 생성 원라이너</div>
+        <div class="cmd-box">
+          <div class="cmd-text">sudo perf script | ./stackcollapse-perf.pl | ./flamegraph.pl > cpu_flamegraph.svg</div>
+          <button class="copy-btn" onclick="copyCmd(this)">복사</button>
+        </div>
+      </div>
+
+      <div class="info-box"><div class="info-text">cpu_flamegraph.svg를 브라우저에서 열어 가장 가로 너비가 넓은 막대 함수명을 AI에 주입하세요. "이 함수가 CPU 65% 점유 — 알고리즘 전면 재설계하라"</div></div>
+    </div>
+
+    <div class="nav-row">
+      <button class="nav-arrow" id="prevBtn" onclick="move(-1)" disabled>← 이전</button>
+      <span id="pageInfo"></span>
+      <button class="nav-arrow" id="nextBtn" onclick="move(1)">다음 →</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const sections=[
+  {id:'sec0',label:'1. OS 권한'},
+  {id:'sec1',label:'2. 컴파일러'},
+  {id:'sec2',label:'3. strace'},
+  {id:'sec3',label:'4. 로그/자원'},
+  {id:'sec4',label:'5. rr 디버거'},
+  {id:'sec5',label:'6. ASan/Valgrind'},
+  {id:'sec6',label:'7. mitmproxy'},
+  {id:'sec7',label:'8. eBPF'},
+  {id:'sec8',label:'9. Flame Graph'}
+];
+let cur=0;
+const nav=document.getElementById('navBar');
+const prog=document.getElementById('progBar');
+sections.forEach((s,i)=>{
+  const b=document.createElement('button');
+  b.className='nav-btn'+(i===0?' active':'');
+  b.textContent=s.label;
+  b.onclick=()=>go(i);
+  nav.appendChild(b);
+  const d=document.createElement('div');
+  d.className='prog-dot'+(i===0?' done':'');
+  d.id='prog'+i;
+  prog.appendChild(d);
+});
+function go(i){
+  document.getElementById(sections[cur].id).classList.remove('active');
+  nav.children[cur].classList.remove('active');
+  cur=i;
+  document.getElementById(sections[cur].id).classList.add('active');
+  nav.children[cur].classList.add('active');
+  for(let j=0;j<sections.length;j++){
+    document.getElementById('prog'+j).className='prog-dot'+(j<=cur?' done':'');
+  }
+  document.getElementById('prevBtn').disabled=cur===0;
+  document.getElementById('nextBtn').disabled=cur===sections.length-1;
+  document.getElementById('pageInfo').textContent=(cur+1)+' / '+sections.length;
+}
+function move(d){go(Math.max(0,Math.min(sections.length-1,cur+d)));}
+go(0);
+function copyCmd(btn){
+  const text=btn.previousElementSibling.innerText;
+  navigator.clipboard.writeText(text).then(()=>{
+    btn.textContent='✓ 복사됨';
+    btn.classList.add('copied');
+    setTimeout(()=>{btn.textContent='복사';btn.classList.remove('copied');},1500);
+  });
+}
+</script>
+</body>
+</html>
